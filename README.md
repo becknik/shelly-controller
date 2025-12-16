@@ -7,13 +7,13 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
 1. Install dependencies
 
    ```bash
-   npm install
+   pnpm install
    ```
 
 2. Start the app
 
    ```bash
-   npx expo start
+   pnpx expo start
    ```
 
 In the output, you'll find options to open the app in a
@@ -25,26 +25,31 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
-## Get a fresh project
+### Local Android Production Build
 
-When you're ready, run:
+1. Prepare the build
+   ```
+   pnpx expo prebuild --platform android --clean
+   ```
+2. Make sure that the changes from the expo's [local build setup guide](https://docs.expo.dev/guides/local-app-production) are reverted in git and the enviroment variables are exported
+3. Enter the build directory and run the apk build (for publishable build: `app:bundleRelease`)
+   ```
+   cd android && gradle app:assembleRelease
+   ```
 
-```bash
-npm run reset-project
-```
+### Local Android Debug Build
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+TODO: How to do this? => How to avoid it from conflicting with the package name of the release build?
 
-## Learn more
+# References
 
-To learn more about developing your project with Expo, look at the following resources:
+- [react-paper](https://oss.callstack.com/react-native-paper/docs/components/ActivityIndicator)
+- [NativeWind](https://www.nativewind.dev/v5/guides/third-party-components)
+- [tailwind](https://tailwindcss.com/docs/installation/using-vite)
+- [TanStack Query](https://tanstack.com/query/latest)
+- [Bottom Sheet](https://gorhom.dev/react-native-bottom-sheet/)
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Expo
 
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- [Expo](https://docs.expo.dev/guides/overview/)
+- [Build Props](https://docs.expo.dev/versions/latest/sdk/build-properties/)

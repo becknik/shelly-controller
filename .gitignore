@@ -40,4 +40,14 @@ app-example
 
 # generated native folders
 /ios
-/android
+/android/*
+!/android/build.gradle
+!/android/gradle.properties
+!/android/app
+/android/app/*
+!/android/app/build.gradle
+
+upload.keystore
+!/android/app/upload.keystore
+.env
+app-release.apk
