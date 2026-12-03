@@ -1,56 +1,94 @@
-import "./global.css";
+import { Toasts } from '@backpackapp-io/react-native-toast';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { drizzle } from 'drizzle-orm/expo-sqlite';
+import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
+import React from 'react';
 
-import { useMaterial3Theme } from "@pchmn/expo-material3-theme";
-import {
-  DarkTheme as NavigationDarkTheme,
-  DefaultTheme as NavigationDefaultTheme,
-} from "@react-navigation/native";
-import merge from "deepmerge";
-import { Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
-import { useMemo } from "react";
-import { useColorScheme } from "react-native";
-import {
-  adaptNavigationTheme,
-  MD3DarkTheme,
-  MD3LightTheme,
-  Provider as PaperProvider,
-} from "react-native-paper";
-import "react-native-reanimated";
+import { Stack } from 'expo-router';
+import * as SQLite from 'expo-sqlite';
+import 'expo-sqlite/localStorage/install';
+import { StatusBar } from 'expo-status-bar';
+import { View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Provider as PaperProvider } from 'react-native-paper';
+import 'react-native-reanimated';
 
-const { LightTheme, DarkTheme } = adaptNavigationTheme({
-  reactNavigationLight: NavigationDefaultTheme,
-  reactNavigationDark: NavigationDarkTheme,
-});
+import { ThemedText } from '@/components/ui/ThemedText';
+import { useNotificationSetup } from '@/hooks/useNotificationSetup';
+import { useTheme } from '@/hooks/useTheme';
+
+import migrations from '../db/migrations';
+import './global.css';
+import './i18n.ts';
+
+const expo = SQLite.openDatabaseSync('app.db');
+const db = drizzle(expo);
 
 export const unstable_settings = {
-  anchor: "(tabs)",
+  anchor: '(tabs)',
 };
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-  const { theme } = useMaterial3Theme();
+  const { success, error } = useMigrations(db, migrations);
 
-  const mergedTheme = useMemo(() => {
-    const CustomDarkTheme = { ...MD3DarkTheme, colors: theme.dark };
-    const CustomLightTheme = { ...MD3LightTheme, colors: theme.light };
+  // const appState = useRef(AppState.currentState);
+  //
+  // useEffect(() => {
+  //   const subscription = AppState.addEventListener('change', nextAppState => {
+  //     if (
+  //       appState.current.match(/inactive|background/) &&
+  //       nextAppState === 'active'
+  //     ) {
+  //       console.log('App has come to the foreground!');
+  //     }
+  //
+  //     appState.current = nextAppState;
+  //     setAppStateVisible(appState.current);
+  //     console.log('AppState', appState.current);
+  //   });
+  //
+  //   return () => {
+  //     subscription.remove();
+  //   };
+  // }, []);
 
-    const CombinedLightTheme = merge(LightTheme, CustomLightTheme);
-    const CombinedDarkTheme = merge(DarkTheme, CustomDarkTheme);
+  useNotificationSetup();
 
-    return colorScheme === "dark" ? CombinedDarkTheme : CombinedLightTheme;
-  }, [colorScheme, theme]);
+  const theme = useTheme();
+
+  const queryClient = new QueryClient();
+
+  if (error) {
+    return (
+      <View>
+        <ThemedText>Migration error: {error.message}</ThemedText>
+      </View>
+    );
+  }
+
+  if (!success) {
+    return (
+      <View>
+        <ThemedText>Migration is in progress...</ThemedText>
+      </View>
+    );
+  }
 
   return (
-    <PaperProvider theme={mergedTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        {/* <Stack.Screen */}
-        {/*   name="modal" */}
-        {/*   options={{ presentation: "modal", title: "Modal" }} */}
-        {/* /> */}
-      </Stack>
-      <StatusBar style="auto" />
+    <PaperProvider theme={theme}>
+      <QueryClientProvider client={queryClient}>
+        <GestureHandlerRootView className="flex-1 items-center justify-center">
+          <Stack>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            {/* <Stack.Screen */}
+            {/*   name="modal" */}
+            {/*   options={{ presentation: "modal", title: "Modal" }} */}
+            {/* /> */}
+          </Stack>
+          <StatusBar style="auto" />
+          <Toasts />
+        </GestureHandlerRootView>
+      </QueryClientProvider>
     </PaperProvider>
   );
 }

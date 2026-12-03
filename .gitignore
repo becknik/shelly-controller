@@ -38,6 +38,9 @@ yarn-error.*
 
 app-example
 
+# nix
+.direnv
+
 # generated native folders
 /ios
 /android/*

@@ -1,209 +1,332 @@
-import { ThemedView } from "@/components/themed-view";
-import { ThemedText } from "@/components/ui/ThemedText";
-import React, { useEffect, useState } from "react";
-import { Button, useTheme } from "react-native-paper";
-import Svg, { Path, Text } from "react-native-svg";
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { StyleSheet } from "react-native";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { toast } from '@backpackapp-io/react-native-toast';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useDebouncer } from '@tanstack/react-pacer';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
+import React, { startTransition, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-const radius = 45;
-const k = (4 / 3) * Math.tan(Math.PI / 8) * radius;
-const circumference = 2 * Math.PI * radius;
+import {
+  SchedulableTriggerInputTypes,
+  cancelScheduledNotificationAsync,
+  scheduleNotificationAsync,
+} from 'expo-notifications';
+import Storage from 'expo-sqlite/kv-store';
+import { StyleSheet } from 'react-native';
+import { Button, ProgressBar, useTheme } from 'react-native-paper';
+
+import { AnimatedCountdownCircle } from '@/components/annimations/AnimatedCountdownCircle';
+import { ThemedView } from '@/components/themed-view';
+import { ThemedText } from '@/components/ui/ThemedText';
+import { KV_STORE_KEYS } from '@/constants/kv-store';
+import { Seconds, s } from '@/types/time';
 
 const BORDER_RAIDIUS = 4.5;
 
-const IP_ADDRESS = "192.168.178.92";
+const IP_ADDRESS = '192.168.178.189';
 const URL = `http://${IP_ADDRESS}/rpc`;
-
-type Result<T> = { success: true; data: T } | { success: false; error: string };
 
 export default function HomeScreen() {
   const theme = useTheme();
+  const queryClient = useQueryClient();
+  const { t } = useTranslation();
 
-  const [startTime, setStartTime] = useState<null | number>(null);
-  const [timer, setTimer] = useState<number>(0);
+  const { data: deviceStatusInfo, isSuccess: isStatusFetchSuccess } = useQuery({
+    queryKey: ['deviceStatus'],
+    queryFn: () =>
+      axios
+        .post<{
+          timer_duration: number;
+          timer_started_at: number;
+          output: boolean;
+        }>(`${URL}/Switch.GetStatus`, { id: 0 })
+        .then((res) => res.data),
+    retry: true,
+    retryDelay: 500,
+    refetchInterval: 5000,
+  });
+  const isOn = deviceStatusInfo?.output ?? false;
+  const prevDeviceStatusInfo = useRef<Required<typeof deviceStatusInfo> | null>(null);
 
-  const [countdown, setCountdown] = useState<number>(0);
+  const stateRestoreStarted = useRef(false);
+  const stateRestored = useRef(false);
+  const [countdownTime, setCountdownTime] = useState(s(0));
+  const [countdown, setCountdown] = useState(s(0));
+
+  const [additionalTime, setAdditionalTime] = useState(s(0));
+  const additionalTimePrev = useRef<Seconds>(s(0));
+  const [additionalTimeCountdown, setAdditionalTimeCountdown] = useState(s(0));
 
   useEffect(() => {
-    if (!startTime) {
-      setCountdown(0);
+    if (!deviceStatusInfo || stateRestoreStarted.current) return;
+
+    const KV_STATE_KEYS = KV_STORE_KEYS.state;
+    const promises = [
+      Storage.getItem(KV_STATE_KEYS.countdownTime.key),
+      Storage.getItem(KV_STATE_KEYS.additionalTime.key),
+      Storage.getItem(KV_STATE_KEYS.countdown.key),
+    ];
+    stateRestoreStarted.current = true;
+
+    Promise.all(promises).then(([countdownTimeStored, additionalTimeStored, countdownStored]) => {
+      const restoredAdditionalTime = s(Number(additionalTimeStored) || 0);
+      setAdditionalTime(restoredAdditionalTime);
+      setCountdownTime(s(Number(countdownTimeStored) || 0));
+      additionalTimePrev.current = restoredAdditionalTime;
+
+      const { timer_duration, timer_started_at } = deviceStatusInfo!;
+
+      const elapsedSecs = Date.now() / 1000 - timer_started_at;
+      const deltaNow = Math.max(0, timer_duration - elapsedSecs) as Seconds;
+      const countdownOld = s(Number(countdownStored) || 0);
+
+      if (countdownOld && countdownOld <= deltaNow) {
+        console.log('countdownOld', countdownOld, Math.floor(deltaNow - countdownOld));
+        setCountdown(countdownOld);
+
+        setAdditionalTimeCountdown(s(Math.floor(deltaNow - countdownOld)));
+      }
+
+      console.log(
+        'STORAGE: restored state to:',
+        countdownTimeStored,
+        additionalTimeStored,
+        countdownOld <= deltaNow && countdownOld,
+      );
+
+      stateRestored.current = true;
+    });
+  }, [deviceStatusInfo]);
+
+  const resetTimeState = () => {
+    setCountdown(s(0));
+    setCountdownTime(s(0));
+    setAdditionalTime(s(0));
+    additionalTimePrev.current = s(0);
+    setAdditionalTimeCountdown(s(0));
+
+    const KV_STATE_KEYS = KV_STORE_KEYS.state;
+    Promise.all([
+      Storage.setItem(KV_STATE_KEYS.countdownTime.key, '0'),
+      Storage.setItem(KV_STATE_KEYS.additionalTime.key, '0'),
+      Storage.setItem(KV_STATE_KEYS.countdown.key, '0'),
+    ]).then(() => {
+      console.log('STORAGE: reset state storage');
+    });
+  };
+
+  // Device state changed - reset additional time tracking
+  useEffect(() => {
+    if (prevDeviceStatusInfo.current?.output && prevDeviceStatusInfo.current?.output !== isOn) {
+      resetTimeState();
+
+      // Cancel scheduled notification when device is powered off
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { key, type } = KV_STORE_KEYS.notifications.reminder10Minutes;
+      Storage.getItem(key).then(async (scheduledNotification) => {
+        if (scheduledNotification) {
+          const parsed = JSON.parse(scheduledNotification) as typeof type;
+          await cancelScheduledNotificationAsync(parsed.id);
+          await Storage.removeItem(key);
+        }
+      });
+    } else if (
+      !prevDeviceStatusInfo.current?.output &&
+      !!prevDeviceStatusInfo.current?.output !== isOn
+    ) {
+      setCountdownTime(s(deviceStatusInfo?.timer_duration!));
+    }
+
+    prevDeviceStatusInfo.current = deviceStatusInfo;
+  }, [deviceStatusInfo, isOn]);
+
+  const { mutate: mutateDeviceState } = useMutation({
+    mutationFn: async ({
+      on,
+      increment,
+      initTime,
+    }: {
+      on: boolean;
+      increment?: true;
+      initTime?: 4;
+    }) => {
+      const body: Record<string, any> = { id: 0, on };
+      if (increment) {
+        if (!additionalTimeCountdown) {
+          throw new Error('No additional time increment set');
+        } else {
+          body.toggle_after = countdown + additionalTimeCountdown;
+        }
+      } else if (initTime) {
+        toast('Du faule Sau!', {
+          duration: 3000,
+        });
+        body.toggle_after = initTime * 60 * 60;
+      }
+
+      return axios.post(`${URL}/Switch.Set`, body);
+    },
+    onSuccess: async (_, variables) => {
+      await queryClient.refetchQueries({ queryKey: ['deviceStatus'] });
+
+      additionalTimePrev.current = additionalTime;
+
+      if (variables.increment)
+        startTransition(async () => {
+          const KV_STATE_KEYS = KV_STORE_KEYS.state;
+
+          await Storage.setItem(KV_STATE_KEYS.countdownTime.key, countdownTime.toString());
+          await Storage.setItem(KV_STATE_KEYS.additionalTime.key, additionalTime.toString());
+
+          if (additionalTime) {
+            await Storage.setItem(KV_STATE_KEYS.countdown.key, countdown.toString());
+          }
+          console.log(
+            'STORAGE: set state to:',
+            countdownTime,
+            additionalTime,
+            additionalTime && countdown,
+          );
+        });
+    },
+  });
+
+  const { maybeExecute: mutateDeviceStateDebounced } = useDebouncer(mutateDeviceState, {
+    wait: 1000,
+    onExecute: () => {},
+  });
+  const increaseTimeBy5Min = () => {
+    setAdditionalTimeCountdown((prev) => s(prev + 300));
+    setAdditionalTime((prev) => s(prev + 300));
+
+    mutateDeviceStateDebounced({ on: true, increment: true });
+  };
+
+  // Effect to handle countdown ticking and notification scheduling
+  useEffect(() => {
+    if (!deviceStatusInfo) {
+      queryClient.refetchQueries({ queryKey: ['deviceStatus'] });
       return;
     }
 
-    const interval = setInterval(() => {
-      setCountdown(Date.now() - startTime + timer);
-    }, 1000);
+    if (!stateRestored.current) return;
 
-    return () => clearInterval(interval);
-  }, [startTime, timer]);
+    const { timer_duration, timer_started_at } = deviceStatusInfo;
 
-  const { hours, minutes, seconds } = (() => {
-    const totalSeconds = Math.max(0, Math.floor(countdown));
-    const hrs = Math.floor(totalSeconds / 3600);
-    const mins = Math.floor((totalSeconds % 3600) / 60);
-    const secs = totalSeconds % 60;
-    return {
-      hours: hrs,
-      minutes: String(mins).padStart(2, "0"),
-      seconds: String(secs).padStart(2, "0"),
+    const getDeviceDeltaNow = () => {
+      const elapsedSecs = Date.now() / 1000 - timer_started_at;
+      const deltaNow = Math.max(0, timer_duration - elapsedSecs);
+      return Math.floor(deltaNow) as Seconds;
     };
-  })();
 
-const useDeviceStatus = () =>
-  useQuery({
-    queryKey: ["device", "status"],
-    queryFn: () =>
-      fetch(`${URL}/Switch.GetStatus`, {
-        method: "POST",
-        body: JSON.stringify({ id: 0 }),
-      }).then((r) => r.json()),
-    retry: 2,
-    staleTime: 5000,
-  });
+    startTransition(async () => {
+      const totalRemaining = getDeviceDeltaNow();
+      const scheduleTime = totalRemaining - 600;
 
-const useSetState = () =>
-  useMutation({
-    mutationFn: (payload: object) =>
-      fetch(`${URL}/Switch.Set`, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }).then((r) => r.json()),
-    retry: 1,
-  });
+      if (scheduleTime <= 0) return;
 
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { key, type } = KV_STORE_KEYS.notifications.reminder10Minutes;
+      const scheduledNotification = await Storage.getItem(key);
 
-  async function deviceFetch<T>(
-    endpoint: string,
-    body: object,
-  ): Promise<Result<T>> {
-    try {
-      const response = await fetch(URL + endpoint, {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
-
-      if (!response.ok) {
-        return { success: false, error: `HTTP ${response.status}` };
-      }
-
-      const data = await response.json();
-      return { success: true, data };
-    } catch (e) {
-      return {
-        success: false,
-        error: e instanceof Error ? e.message : "Unknown error",
+      const scheduleReminderNotification = async () => {
+        return scheduleNotificationAsync({
+          content: {
+            title: t('title'),
+            body: t('10MinutesLeftReminder', { ns: 'notifications' }),
+          },
+          trigger: {
+            type: SchedulableTriggerInputTypes.TIME_INTERVAL,
+            seconds: scheduleTime,
+          },
+        });
       };
-    }
-  }
 
-  const getDeviceStatus = () =>
-    deviceFetch<{ timer_duration: number; timer_started_at: number }>(
-      "Switch.GetStatus",
-      { id: 0 },
-    );
+      const newNotificationTimestamp = Date.now() + scheduleTime * 1000;
 
-  const setDeviceState = (on: boolean, toggle_after?: number) =>
-    deviceFetch("Switch.Set", {
-      id: 0,
-      on,
-      ...(toggle_after && { toggle_after }),
+      if (!scheduledNotification) {
+        const notificationId = await scheduleReminderNotification();
+
+        const notificationData = {
+          id: notificationId,
+          time: newNotificationTimestamp,
+        } satisfies typeof type;
+        await Storage.setItem(key, JSON.stringify(notificationData));
+      } else {
+        const parsed = JSON.parse(scheduledNotification) as typeof type;
+
+        // Reschedule if the new time delta is significant
+        if (Math.abs(newNotificationTimestamp - parsed.time) > 5000) {
+          await cancelScheduledNotificationAsync(parsed.id);
+          const notificationId = await scheduleReminderNotification();
+
+          const notificationData = {
+            id: notificationId,
+            time: newNotificationTimestamp,
+          } satisfies typeof type;
+          await Storage.setItem(key, JSON.stringify(notificationData));
+        }
+      }
     });
 
-  const startTimer = () => {
-    const { data: status, isPending } = useDeviceStatus();
-    const { mutate: setState } = useSetState();
+    const tick = () => {
+      const remainingOnDevice = getDeviceDeltaNow();
+      setAdditionalTimeCountdown((prev) => {
+        // console.log('prev', prev, remainingOnDevice, countdown);
 
-    if (isPending) return <div>Loading...</div>;
-    if (!status) return <div>Device offline</div>;
-    // ...
-  };
-  const startTimer = async () => {
-    const powerOnResult = await setDeviceState(true);
+        if (prev > 0) {
+          let newAdditionalTime;
+          if (countdown >= remainingOnDevice) {
+            newAdditionalTime = Math.max(0, prev - (countdown - remainingOnDevice)) as Seconds;
+          } else if (remainingOnDevice + (5 as Seconds) >= countdown + prev) {
+            newAdditionalTime = Math.max(0, remainingOnDevice - countdown) as Seconds;
+          } else {
+            const deltaPrev = additionalTimePrev.current! + countdown - remainingOnDevice;
+            // console.log('deltaPrev', additionalTimePrev.current, countdown, remainingOnDevice);
+            newAdditionalTime = Math.max(0, additionalTime - deltaPrev) as Seconds;
+          }
 
-    if (!powerOnResult.success) {
-      throw new Error(`Device unreachable: ${powerOnResult.error}`);
-    }
+          return newAdditionalTime;
+        } else {
+          setCountdown(remainingOnDevice);
+          return s(0);
+        }
+      });
+    };
+    tick();
 
-    const statusResult = await getDeviceStatus();
-    if (!statusResult.success) return;
-
-    const { timer_started_at, timer_duration } = statusResult.data;
-    setStartTime(timer_started_at);
-    setTimer(timer_duration);
-  };
-
-  const increaseTimerBy = async (min: "5min" | "10min") => {
-    const increment = min === "5min" ? 300 : 600;
-
-    const result = await setDeviceState(true, timer! + increment);
-
-    if (result.success) {
-      setTimer((prev) => prev! + increment);
-    } else {
-      console.error(`Failed to increase timer: ${result.error}`);
-    }
-  };
+    const interval = setInterval(tick, 500);
+    return () => clearInterval(interval);
+  }, [additionalTime, countdown, deviceStatusInfo, queryClient, t]);
 
   return (
-    <ThemedView style={{ flex: 1, justifyContent: "center" }}>
-      <ThemedView
-        style={{
-          alignItems: "center",
-        }}
-      >
-        <ThemedView style={{ position: "relative", marginTop: 48 }}>
-          <Svg
-            height="400px"
-            width="400px"
-            viewBox="-50 -50 100 100"
-            style={{ alignSelf: "center" }}
-          >
-            <Path
-              fill="none"
-              stroke={startTime ? theme.colors.primary : theme.colors.outline}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="3px"
-              strokeDasharray={`${circumference}, 100000`}
-              strokeDashoffset={
-                startTime
-                  ? circumference - (countdown! / timer!) * circumference
-                  : 0
-              }
-              d={`
-                M 0,${-radius}
-                C ${k},${-radius} ${radius},${-k} ${radius},0
-                C ${radius},${k} ${k},${radius} 0,${radius}
-                C ${-k},${radius} ${-radius},${k} ${-radius},0
-                C ${-radius},${-k} ${-k},${-radius} 0,${-radius}
-              `}
-            />
-            <Text
-              y="-6"
-              stroke={theme.colors.primary}
-              fill={theme.colors.primary}
-              fontSize="16px"
-              textAnchor="middle"
-            >
-              {startTime && `${hours}:${minutes}:${seconds}`}
-            </Text>
-          </Svg>
+    <ThemedView className="flex-1 justify-center">
+      {!isStatusFetchSuccess && <ProgressBar indeterminate />}
+
+      <ThemedView className="flex-row justify-center relative">
+        <ThemedView>
+          <AnimatedCountdownCircle
+            isActive={!!countdown}
+            progress={countdown}
+            bound={countdownTime}
+            additionalProgress={additionalTimeCountdown}
+            additionalBound={additionalTime}
+          />
 
           <Button
             style={[
               styles.button,
               {
-                display: !startTime ? "none" : "flex",
-                left: "24%",
+                display: isOn ? 'flex' : 'none',
+                top: '60%',
+                left: '26%',
               },
             ]}
             labelStyle={{
               lineHeight: 38 + BORDER_RAIDIUS * 2,
               margin: 0,
             }}
-            onPress={resetTimer}
+            onPress={() => mutateDeviceState({ on: false })}
           >
             <Ionicons name="power" size={56} color={theme.colors.primary} />
           </Button>
@@ -212,8 +335,9 @@ const useSetState = () =>
             style={[
               styles.button,
               {
-                display: !startTime ? "none" : "flex",
-                left: "53%",
+                display: isOn ? 'flex' : 'none',
+                top: '60%',
+                left: '59%',
                 height: 74,
                 borderColor: theme.colors.primary,
                 borderWidth: BORDER_RAIDIUS,
@@ -223,7 +347,7 @@ const useSetState = () =>
               margin: 8,
             }}
             mode="outlined"
-            onPress={increaseTimerBy}
+            onPress={increaseTimeBy5Min}
           >
             <ThemedText
               type="semiBold"
@@ -243,16 +367,18 @@ const useSetState = () =>
             style={[
               styles.button,
               {
-                display: startTime ? "none" : "flex",
-                top: "50%",
-                left: "44%",
+                display: isOn ? 'none' : 'flex',
+                top: '50%',
+                left: '50%',
               },
             ]}
             labelStyle={{
               lineHeight: 128,
               margin: 0,
             }}
-            onPress={startTimer}
+            onPress={() => mutateDeviceState({ on: true })}
+            onLongPress={() => mutateDeviceState({ on: true, initTime: 4 })}
+            disabled={!deviceStatusInfo}
           >
             <Ionicons name="power" size={128} color={theme.colors.primary} />
           </Button>
@@ -264,9 +390,8 @@ const useSetState = () =>
 
 const styles = StyleSheet.create({
   button: {
-    top: "63%",
-    position: "absolute",
-    transform: [{ translateX: "-50%" }, { translateY: "-50%" }],
+    position: 'absolute',
+    transform: [{ translateX: '-50%' }, { translateY: '-50%' }],
     borderRadius: 100,
   },
 });
