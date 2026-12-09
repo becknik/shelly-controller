@@ -13,18 +13,52 @@ import {
 } from 'expo-notifications';
 import Storage from 'expo-sqlite/kv-store';
 import { StyleSheet } from 'react-native';
-import { Button, ProgressBar, useTheme } from 'react-native-paper';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { AnimatedCountdownCircle } from '@/components/annimations/AnimatedCountdownCircle';
 import { ThemedView } from '@/components/themed-view';
-import { ThemedText } from '@/components/ui/ThemedText';
+import { Button, ButtonText } from '@/components/ui/button';
+import { Progress, ProgressFilledTrack } from '@/components/ui/progress';
 import { KV_STORE_KEYS } from '@/constants/kv-store';
+import { useTheme } from '@/hooks/useTheme';
 import { Seconds, s } from '@/types/time';
 
 const BORDER_RAIDIUS = 4.5;
 
 const IP_ADDRESS = '192.168.178.189';
 const URL = `http://${IP_ADDRESS}/rpc`;
+
+function IndeterminateProgressBar() {
+  const offset = useSharedValue(-100);
+
+  useEffect(() => {
+    offset.value = withRepeat(
+      withTiming(100, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
+      -1,
+      false,
+    );
+  }, [offset]);
+
+  const animatedTrackStyle = useAnimatedStyle(() => ({
+    width: '40%',
+    height: '100%',
+    transform: [{ translateX: `${offset.value}%` }],
+  }));
+
+  return (
+    <Progress value={100} className="h-1 rounded-none">
+      <Animated.View style={animatedTrackStyle}>
+        <ProgressFilledTrack className="w-full rounded-full" />
+      </Animated.View>
+    </Progress>
+  );
+}
 
 export default function HomeScreen() {
   const theme = useTheme();
@@ -301,7 +335,7 @@ export default function HomeScreen() {
 
   return (
     <ThemedView className="flex-1 justify-center">
-      {!isStatusFetchSuccess && <ProgressBar indeterminate />}
+      {!isStatusFetchSuccess && <IndeterminateProgressBar />}
 
       <ThemedView className="flex-row justify-center relative">
         <ThemedView>
@@ -314,6 +348,8 @@ export default function HomeScreen() {
           />
 
           <Button
+            variant="ghost"
+            className="p-2 rounded-full"
             style={[
               styles.button,
               {
@@ -322,16 +358,14 @@ export default function HomeScreen() {
                 left: '26%',
               },
             ]}
-            labelStyle={{
-              lineHeight: 38 + BORDER_RAIDIUS * 2,
-              margin: 0,
-            }}
             onPress={() => mutateDeviceState({ on: false })}
           >
             <Ionicons name="power" size={56} color={theme.colors.primary} />
           </Button>
 
           <Button
+            variant="outline"
+            className="px-3 py-2 rounded-full"
             style={[
               styles.button,
               {
@@ -343,27 +377,23 @@ export default function HomeScreen() {
                 borderWidth: BORDER_RAIDIUS,
               },
             ]}
-            labelStyle={{
-              margin: 8,
-            }}
-            mode="outlined"
             onPress={increaseTimeBy5Min}
           >
-            <ThemedText
-              type="semiBold"
-              style={[
-                {
-                  fontSize: 48,
-                  color: theme.colors.primary,
-                  lineHeight: 48,
-                },
-              ]}
+            <ButtonText
+              style={{
+                fontSize: 48,
+                fontWeight: '700',
+                color: theme.colors.primary,
+                lineHeight: 48,
+              }}
             >
               +5:00
-            </ThemedText>
+            </ButtonText>
           </Button>
 
           <Button
+            variant="ghost"
+            className="p-2 rounded-full"
             style={[
               styles.button,
               {
@@ -372,13 +402,9 @@ export default function HomeScreen() {
                 left: '50%',
               },
             ]}
-            labelStyle={{
-              lineHeight: 128,
-              margin: 0,
-            }}
             onPress={() => mutateDeviceState({ on: true })}
             onLongPress={() => mutateDeviceState({ on: true, initTime: 4 })}
-            disabled={!deviceStatusInfo}
+            isDisabled={!deviceStatusInfo}
           >
             <Ionicons name="power" size={128} color={theme.colors.primary} />
           </Button>

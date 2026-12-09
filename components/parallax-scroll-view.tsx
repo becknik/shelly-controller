@@ -8,7 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { ThemedView } from '@/components/themed-view';
-import { useTheme } from 'react-native-paper';
+import { useTheme } from '@/hooks/useTheme';
 
 const HEADER_HEIGHT = 250;
 

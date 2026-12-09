@@ -1,7 +1,7 @@
 const isDevBuild = process.env.APP_VARIANT === 'development';
-console.info(`Building a ${isDevBuild ? 'DEV' : 'PRODUCTION'} build`);
+console.error(`Building a ${isDevBuild ? 'DEV' : 'PRODUCTION'} build`);
 
-module.exports = {
+export default {
   expo: {
     name: `Shelly Controller${isDevBuild ? ' (Dev)' : ''}`,
     slug: `shelly-controller${isDevBuild ? '-dev' : ''}`,
@@ -15,7 +15,6 @@ module.exports = {
       bundleIdentifier: 'com.becknik.shellycontroller',
     },
     android: {
-      edgeToEdgeEnabled: true,
       package: `com.becknik.shellycontroller${isDevBuild ? '.dev' : ''}`,
     },
     web: {

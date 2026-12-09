@@ -1,27 +1,25 @@
-import { View, type ViewProps } from 'react-native';
-import { useTheme } from 'react-native-paper';
+import React from 'react';
+import { type ViewProps } from 'react-native';
 
-type BackgroundColor =
-  | 'background'
-  | 'surface'
-  | 'surfaceVariant'
-  | 'primaryContainer'
-  | 'secondaryContainer'
-  | 'tertiaryContainer';
+import { Box } from '@/components/ui/box';
+import { useTheme } from '@/hooks/useTheme';
+
+type BackgroundColor = 'background' | 'surface' | 'card' | 'secondary' | 'muted' | 'accent';
 
 export type ThemedViewProps = ViewProps & {
   color?: BackgroundColor;
+  className?: string;
   /**
    * For debugging purposes only
    */
   bgColorDebug?: string;
 };
 
-export function ThemedView({ style, color, bgColorDebug, ...props }: ThemedViewProps) {
+export function ThemedView({ style, color, bgColorDebug, className, ...props }: ThemedViewProps) {
   const theme = useTheme();
   const backgroundColor = bgColorDebug
     ? bgColorDebug
     : (color && theme.colors[color]) || theme.colors.background;
 
-  return <View style={[{ backgroundColor }, style]} {...props} />;
+  return <Box className={className} style={[{ backgroundColor }, style]} {...props} />;
 }

@@ -1,13 +1,14 @@
 import { Image } from "expo-image";
 import { Platform, StyleSheet } from "react-native";
 
-import { Collapsible } from "@/components/ui/collapsible";
-import { ExternalLink } from "@/components/external-link";
-import ParallaxScrollView from "@/components/parallax-scroll-view";
-import { ThemedView } from "@/components/themed-view";
-import { IconSymbol } from "@/components/ui/icon-symbol";
-import { Fonts } from "@/constants/theme";
-import { ThemedText } from "@/components/ui/ThemedText";
+import { Collapsible } from '@/components/ui/collapsible';
+import { ExternalLink } from '@/components/external-link';
+import ParallaxScrollView from '@/components/parallax-scroll-view';
+import { ThemedView } from '@/components/themed-view';
+import { Heading } from '@/components/ui/heading';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+import { Fonts } from '@/constants/theme';
+import { ThemedText } from '@/components/ui/ThemedText';
 
 export default function TabTwoScreen() {
   return (
@@ -22,14 +23,14 @@ export default function TabTwoScreen() {
       }
     >
       <ThemedView style={styles.titleContainer}>
-        <ThemedText
-          variant="titleMedium"
+        <Heading
+          size="xl"
           style={{
             fontFamily: Fonts.rounded,
           }}
         >
           Explore
-        </ThemedText>
+        </Heading>
       </ThemedView>
       <ThemedText>
         This app includes example code to help you get started.

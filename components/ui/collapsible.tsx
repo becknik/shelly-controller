@@ -1,9 +1,12 @@
 import { PropsWithChildren, useState } from 'react';
-import { StyleSheet, TouchableOpacity } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { ThemedView } from '@/components/themed-view';
+import { Heading } from '@/components/ui/heading';
+import { HStack } from '@/components/ui/hstack';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Text, useTheme } from 'react-native-paper';
+import { Pressable } from '@/components/ui/pressable';
+import { useTheme } from '@/hooks/useTheme';
 
 export function Collapsible({ children, title }: PropsWithChildren & { title: string }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -11,31 +14,25 @@ export function Collapsible({ children, title }: PropsWithChildren & { title: st
 
   return (
     <ThemedView>
-      <TouchableOpacity
-        style={styles.heading}
-        onPress={() => setIsOpen((value) => !value)}
-        activeOpacity={0.8}>
-        <IconSymbol
-          name="chevron.right"
-          size={18}
-          weight="medium"
-          color={theme.colors.primary}
-          style={{ transform: [{ rotate: isOpen ? '90deg' : '0deg' }] }}
-        />
+      <Pressable onPress={() => setIsOpen((value) => !value)}>
+        <HStack space="xs" className="items-center">
+          <IconSymbol
+            name="chevron.right"
+            size={18}
+            weight="medium"
+            color={theme.colors.primary}
+            style={{ transform: [{ rotate: isOpen ? '90deg' : '0deg' }] }}
+          />
 
-        <Text variant="headlineSmall">{title}</Text>
-      </TouchableOpacity>
+          <Heading size="md">{title}</Heading>
+        </HStack>
+      </Pressable>
       {isOpen && <ThemedView style={styles.content}>{children}</ThemedView>}
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   content: {
     marginTop: 6,
     marginLeft: 24,

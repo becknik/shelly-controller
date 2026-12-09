@@ -44,7 +44,7 @@ TODO: How to do this? => How to avoid it from conflicting with the package name 
 # References
 
 - [react-native](https://reactnative.dev/docs/getting-started)
-- [react-paper](https://oss.callstack.com/react-native-paper/docs/components/ActivityIndicator)
+- [gluestack-ui](https://gluestack.io/ui/docs/home/overview/introduction)
 - [NativeWind](https://www.nativewind.dev/v5/guides/third-party-components)
 - [tailwind](https://tailwindcss.com/docs/installation/using-vite)
 - [TanStack Query](https://tanstack.com/query/latest)

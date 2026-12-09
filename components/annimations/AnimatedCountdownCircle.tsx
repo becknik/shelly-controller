@@ -1,8 +1,7 @@
-import { useTheme } from 'react-native-paper';
 import { createAnimatedComponent, useAnimatedProps, withTiming } from 'react-native-reanimated';
 import Svg, { Path, Text } from 'react-native-svg';
 
-import { AppTheme } from '@/hooks/useTheme';
+import { useTheme } from '@/hooks/useTheme';
 import { Seconds } from '@/types/time';
 
 const radius = 42;
@@ -27,7 +26,7 @@ export const AnimatedCountdownCircle: React.FC<Props> = ({
   additionalBound,
   additionalProgress,
 }) => {
-  const theme = useTheme<AppTheme>();
+  const theme = useTheme();
 
   const totalTime = progress + additionalProgress;
   const { hours, minutes, seconds } = {

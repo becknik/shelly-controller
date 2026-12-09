@@ -1,58 +1,82 @@
-import { Material3Theme, useMaterial3Theme } from '@pchmn/expo-material3-theme';
 import {
   DarkTheme as NavigationDarkTheme,
   DefaultTheme as NavigationDefaultTheme,
+  type Theme as NavigationTheme,
 } from '@react-navigation/native';
-import merge from 'deepmerge';
 import { useMemo } from 'react';
-
 import { useColorScheme } from 'react-native';
-import { MD3DarkTheme, MD3LightTheme, adaptNavigationTheme } from 'react-native-paper';
 
-const { LightTheme, DarkTheme } = adaptNavigationTheme({
-  reactNavigationLight: NavigationDefaultTheme,
-  reactNavigationDark: NavigationDarkTheme,
-});
-
-const customColors = {
-  orange: {
-    light: '#ffd54f',
-    dark: '#ffa000',
-  },
+const lightColors = {
+  primary: 'rgb(23, 23, 23)',
+  primaryForeground: 'rgb(250, 250, 250)',
+  background: 'rgb(255, 255, 255)',
+  foreground: 'rgb(10, 10, 10)',
+  card: 'rgb(255, 255, 255)',
+  surface: 'rgb(245, 245, 245)',
+  secondary: 'rgb(245, 245, 245)',
+  secondaryForeground: 'rgb(23, 23, 23)',
+  muted: 'rgb(245, 245, 245)',
+  mutedForeground: 'rgb(115, 115, 115)',
+  accent: 'rgb(247, 247, 247)',
+  accentForeground: 'rgb(52, 52, 52)',
+  border: 'rgb(229, 229, 229)',
+  outline: 'rgb(212, 212, 212)',
+  destructive: 'rgb(231, 0, 11)',
+  orange: '#ffd54f',
 } as const;
 
-const customColorsDark = Object.entries(customColors).reduce(
-  (acc, [key, value]) => {
-    acc[key as keyof typeof customColors] = value.dark;
-    return acc;
-  },
-  {} as Record<keyof typeof customColors, string>,
-);
-const customColorsLight = Object.entries(customColors).reduce(
-  (acc, [key, value]) => {
-    acc[key as keyof typeof customColors] = value.light;
-    return acc;
-  },
-  {} as Record<keyof typeof customColors, string>,
-);
+const darkColors = {
+  primary: 'rgb(255, 245, 245)',
+  primaryForeground: 'rgb(23, 23, 23)',
+  background: 'rgb(10, 10, 10)',
+  foreground: 'rgb(250, 250, 250)',
+  card: 'rgb(23, 23, 23)',
+  surface: 'rgb(23, 23, 23)',
+  secondary: 'rgb(38, 38, 38)',
+  secondaryForeground: 'rgb(250, 250, 250)',
+  muted: 'rgb(38, 38, 38)',
+  mutedForeground: 'rgb(161, 161, 161)',
+  accent: 'rgb(38, 38, 38)',
+  accentForeground: 'rgb(250, 250, 250)',
+  border: 'rgb(46, 46, 46)',
+  outline: 'rgb(115, 115, 115)',
+  destructive: 'rgb(255, 100, 103)',
+  orange: '#ffa000',
+} as const;
 
-export type AppTheme = typeof LightTheme & {
-  colors: typeof customColorsLight & Material3Theme['light'] & (typeof LightTheme)['colors'];
+export type AppColors = {
+  [K in keyof typeof lightColors]: string;
 };
 
-export const useTheme = () => {
+export type AppTheme = {
+  dark: boolean;
+  colors: AppColors;
+  navigationTheme: NavigationTheme;
+};
+
+export const useTheme = (): AppTheme => {
   const colorScheme = useColorScheme();
-  const { theme } = useMaterial3Theme();
+  const isDark = colorScheme === 'dark';
 
-  const mergedTheme = useMemo(() => {
-    const CustomDarkTheme = { ...MD3DarkTheme, colors: { ...theme.dark, ...customColorsDark } };
-    const CustomLightTheme = { ...MD3LightTheme, colors: { ...theme.light, ...customColorsLight } };
+  return useMemo(() => {
+    const colors: AppColors = isDark ? darkColors : lightColors;
+    const baseNavigationTheme = isDark ? NavigationDarkTheme : NavigationDefaultTheme;
 
-    const CombinedLightTheme = merge(CustomLightTheme, LightTheme);
-    const CombinedDarkTheme = merge(CustomDarkTheme, DarkTheme);
-
-    return colorScheme === 'dark' ? CombinedDarkTheme : CombinedLightTheme;
-  }, [colorScheme, theme]);
-
-  return mergedTheme;
+    return {
+      dark: isDark,
+      colors,
+      navigationTheme: {
+        ...baseNavigationTheme,
+        colors: {
+          ...baseNavigationTheme.colors,
+          primary: colors.primary,
+          background: colors.background,
+          card: colors.card,
+          text: colors.foreground,
+          border: colors.border,
+          notification: colors.destructive,
+        },
+      },
+    };
+  }, [isDark]);
 };
